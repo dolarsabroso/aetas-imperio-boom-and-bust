@@ -7,6 +7,7 @@ import { MODES, calendar } from './modes.js';
 import { createPaths } from './path.js';
 import { think } from './ai.js';
 import { inAge } from './later.js';
+import { openBooks, deal, credit, feeFor, workOf } from './credit.js';
 import { lineOf, works, safe, selfCare, politics, decree, turn, legacy, LINES } from './state.js';
 
 const CELL = 4;
@@ -34,7 +35,7 @@ export function createSim({ seed = 1, size, map = 'twinbanks', mode = 'conquest'
   if (age > 1) for (const p of S.players) for (let r = 0; r < 8; r++) for (const t of Object.keys(TECHS)) if ((TECHS[t].charter || 9) < p.charter && t !== 'charter' && !why(S, p.id, t)) p.techs[t] = true;      // whoever starts later knows what was learned before
   // Animals nobody has found yet belong to the wild: a seat that never plays and is never counted.
   S.players[-1] = { id: -1, name: 'The wild', realm: 'aldermark', team: 98, ai: null, line: 'ws', revolt: 0, res: [0, 0, 0, 0], charter: 1, techs: {}, stats: {}, has: {}, pop: 0, cap: 0, folk: 0, halls: 0, alive: true, tally: { killed: 0, lost: 0, gathered: 0, razed: 0 } };
-  S.relics = []; S.crown = !!rule.crown; S.paths = createPaths(S);
+  S.relics = []; S.crown = !!rule.crown; S.paths = createPaths(S); if (rule.credit) openBooks(S);
   // What stands on the land from the beginning: walls and castles of some lands, and whatever was placed in the map editor.
   const put = S.placed || []; for (const e of put) if (e.t === 'relic') S.relics.push({ id: S.relics.length + 1, x: Math.floor(e.x) + 0.5, y: Math.floor(e.y) + 0.5, by: 0, in: 0 }); else if (e.p < S.players.length && Object.hasOwn(BUILDINGS, e.t) && e.p >= 0) { const x = Math.floor(e.x), y = Math.floor(e.y); if (canPlace(S, e.p, e.t, x, y)) addBuilding(S, e.p, e.t, x, y, true); }
   for (const b of S.built || []) if (canPlace(S, b.p, b.type, b.x, b.y)) addBuilding(S, b.p, b.type, b.x, b.y, true); const ready = (p) => S.bare && put.some((e) => e.p === p && (e.t === 'hall' || UNITS[e.t]?.cls === 'folk'));
@@ -307,7 +308,7 @@ function updateUnit(S, u) {
     }
     case 'drop': {
       if (u.load <= 0) { o.then ? (u.order = o.then) : next(S, u); break; } const b = dropFor(S, u, u.loadRes); if (!b) { if (dropFor(S, u, u.loadRes, true)) { act(S, u, 'idle'); u.stuck = 0; u.way = null; } /* waits until somebody opens again */ else next(S, u); break; } if (!goTo(S, u, b.tx, b.ty, b.size, b.size, u.r + 0.22)) { if (u.stuck > 260) next(S, u); break; }
-      const P = S.players[u.p]; P.res[u.loadRes] += u.load; P.tally.gathered += u.load; u.load = 0; u.stuck = 0; u.way = null; o.then ? (u.order = o.then) : next(S, u); break;
+      const P = S.players[u.p], got = u.load * workOf(S, P); P.res[u.loadRes] += got; P.tally.gathered += got; u.load = 0; u.stuck = 0; u.way = null; o.then ? (u.order = o.then) : next(S, u); break;
     }
     case 'build': {
       const b = S.byId.get(o.b), full = b && stat(S, b.p, b.type).hp; if (b && b.done && !works(b)) { next(S, u); break; } if (!b || b.hp <= 0 || (b.done && b.hp >= full)) { b && b.hp > 0 ? afterBuild(S, u, b) : next(S, u); break; } const flat = BUILDINGS[b.type].flat;
@@ -396,14 +397,15 @@ export function apply(S, c) {
     }
     case 'train': { if (!own || !b.done || b.queue.length >= 10) return false; const type = c.type === 'own' ? ownUnit(S, c.p) : c.type, d = UNITS[type]; if (!d || !allowed(S, c.p, type) || !BUILDINGS[b.type].trains?.includes(d.ownOf ? 'own' : type)) return false; const cost = costOf(S, c.p, type); if (!canPay(P, cost)) return false; pay(P, cost); b.queue.push({ type, left: d.time * TPS, all: d.time * TPS, cost }); return true; }
     case 'study': { if (!own || !b.done || b.queue.length >= 10 || !BUILDINGS[b.type].techs?.includes(c.tech) || !allowed(S, c.p, c.tech)) return false; const cost = costOf(S, c.p, c.tech); if (!cost || !canPay(P, cost)) return false; pay(P, cost); const time = (c.tech === 'charter' ? CHARTERS[P.charter + 1] : TECHS[c.tech]).time * TPS; if (c.tech === 'charter') P.advancing = true; else P['doing_' + c.tech] = true; b.queue.push({ tech: c.tech, left: time, all: time, cost }); return true; }
-    case 'cancel': { if (!own) return false; const q = b.queue[c.n]; if (!q) return false; b.queue.splice(c.n, 1); pay(P, q.cost, 1); if (q.nuke) P.nukes--; if (q.tech === 'charter') P.advancing = false; else if (q.tech) P['doing_' + q.tech] = false; return true; }
+    case 'cancel': { if (!own || !Number.isInteger(c.n)) return false; const q = b.queue[c.n]; if (!q) return false; b.queue.splice(c.n, 1); pay(P, q.cost, 1); if (q.nuke) P.nukes--; if (q.tech === 'charter') P.advancing = false; else if (q.tech) P['doing_' + q.tech] = false; return true; }
     case 'rally': if (!own) return false; b.rally = c.x == null ? null : { x: c.x, y: c.y, id: c.id || 0 }; return true;
     case 'raze': { const e = S.byId.get(c.id); if (!e || e.p !== c.p || (S.crown && e.type === 'regent')) return false; e.calm = e.hp > stat(S, e.p, e.type).hp * 0.5; if (!e.unit && !e.done) pay(P, costOf(S, c.p, e.type).map((v) => Math.round(v * (1 - e.progress))), 1); e.hp = 0; S.events.push({ k: e.unit ? 'die' : 'fall', id: e.id, p: e.p, type: e.type, x: e.x, y: e.y, dx: e.dx, dy: e.dy, size: e.size }); return true; }
-    case 'trade': { const { give, get } = c; if (!(give >= 0 && give < 4 && get >= 0 && get < 4) || give === get || (give | 0) !== give || (get | 0) !== get || P.res[give] < 100 || !S.ents.some((e) => e.type === 'market' && e.p === c.p && e.done && e.hp > 0)) return false; const fee = 0.3 * stat(S, c.p, 'eco').fee, k = S.price[give] / S.price[get] * (1 - fee); P.res[give] -= 100; P.res[get] += Math.round(100 * k); if (give < 3) S.price[give] = Math.max(0.2, S.price[give] - 0.03); if (get < 3) S.price[get] = Math.min(9, S.price[get] + 0.03); return true; /* gold itself has no price */ }
+    case 'trade': { const { give, get } = c; if (!(give >= 0 && give < 4 && get >= 0 && get < 4) || give === get || (give | 0) !== give || (get | 0) !== get || P.res[give] < 100 || !S.ents.some((e) => e.type === 'market' && e.p === c.p && e.done && e.hp > 0)) return false; const fee = feeFor(S, c.p, 0.3 * stat(S, c.p, 'eco').fee), k = S.price[give] / S.price[get] * (1 - fee); P.res[give] -= 100; P.res[get] += Math.round(100 * k); if (give < 3) S.price[give] = Math.max(0.2, S.price[give] - 0.03); if (get < 3) S.price[get] = Math.min(9, S.price[get] + 0.03); return true; /* gold itself has no price */ }
     case 'cheat': return S.cheats ? cheat(S, P, c) : false;
     // Only the server gives this order: a seat whose player went away is kept warm by the computer.
     case 'seat': P.ai = c.ai || null; P.mind = null; return true;
     case 'resign': P.alive = false; S.events.push({ k: 'defeat', p: c.p, resigned: true }); for (const e of S.ents) if (e.p === c.p) e.hp = 0; return true;
+    case 'lend': case 'borrow': case 'answer': case 'repay': return deal(S, P, c);
     default: return decree(S, P, c, mine);
   }
 }
@@ -442,7 +444,7 @@ export function step(S, commands = []) {
   regrid(S); S.fires = []; for (const e of S.ents) { const w = (e.unit ? UNITS : BUILDINGS)[e.type].warm; if (w && (e.unit || e.done)) S.fires.push({ x: e.x, y: e.y, r: w, p: e.p }); }
   for (const c of commands) apply(S, c);
   for (const P of S.players) if (P.ai && P.alive && !S.hush && (S.tick + P.id * 5) % 20 === 0) think(S, P, (c) => apply(S, { ...c, p: P.id }));
-  politics(S); const all = S.ents.slice(); for (const e of all) { if (e.unit) { e.px = e.x; e.py = e.y; } } for (const e of all) if (!e.unit && e.hp > 0) updateBuilding(S, e); for (const e of all) if (e.unit && e.hp > 0) updateUnit(S, e);
+  politics(S); credit(S); const all = S.ents.slice(); for (const e of all) { if (e.unit) { e.px = e.x; e.py = e.y; } } for (const e of all) if (!e.unit && e.hp > 0) updateBuilding(S, e); for (const e of all) if (e.unit && e.hp > 0) updateUnit(S, e);
   let n = 0; for (const s of S.shots) {
     if (S.tick < s.end) { S.shots[n++] = s; continue; } const by = S.byId.get(s.by) || { p: s.p, id: 0, unit: false, hp: 0 }, st = stat(S, s.p, s.byType), t = S.byId.get(s.t); by.x ??= s.x0; by.y ??= s.y0;
     if (st.splash) { for (const o of near(S, s.x1, s.y1, st.splash + 0.6).slice()) if (foes(S, s.p, o.p)) { const dx = o.x - s.x1, dy = o.y - s.y1; if (dx * dx + dy * dy < (st.splash + o.r) * (st.splash + o.r)) hurt(S, by, s.byType, o, s.f); } else if (s.kind === 'mango' && !S.truce && o.p >= 0 && o.id !== s.by) { const dx = o.x - s.x1, dy = o.y - s.y1; if (dx * dx + dy * dy < st.splash * st.splash * 0.5) bruise(S, by, s.byType, o); } const b = t && !t.unit ? t : !s.t ? S.byId.get(S.at[(s.y1 | 0) * S.N + (s.x1 | 0)]) : null; if (b && foes(S, s.p, b.p)) hurt(S, by, s.byType, b, s.f); if (!s.t && (s.kind === 'stone' || (s.kind === 'mango' && st.tier))) { const k = (s.y1 | 0) * S.N + (s.x1 | 0); if (S.nodeK[k] === K.TREE) { S.nodeK[k] = 0; S.nodeA[k] = 0; S.events.push({ k: 'node', i: k, x: s.x1 | 0, y: s.y1 | 0 }); } } S.events.push({ k: 'land', kind: s.kind, x: s.x1, y: s.y1 }); } else if (t && t.hp > 0) { const dx = t.x - s.x1, dy = t.y - s.y1, far = 0.2 + (t.r || 0); if (t.unit && dx * dx + dy * dy > far * far && !stat(S, s.p, 'eco').lead) S.events.push({ k: 'miss', x: s.x1, y: s.y1 }); else hurt(S, by, s.byType, t, s.f); if (s.kind === 'bolt') through(S, by, s, t); }
@@ -473,6 +475,6 @@ function judge(S) {      // a realm without a settler and without a hall can nev
 /** A number that two devices can compare to be sure they are in the same match. */
 export function fingerprint(S) {
   let h = 2166136261; const mix = (v) => { h = Math.imul(h ^ (v | 0), 16777619); }; mix(S.tick); mix(S.rng.state); for (const P of S.players) { for (const r of P.res) mix(r * 256); mix(P.pop); mix(P.charter); mix(P.line.charCodeAt(0)); mix(P.revolt); mix(P.nukes); }
-  mix(S.defcon); for (const m of S.nukes) { mix(m.id); mix(m.hx * 256); mix(m.hy * 256); } mix(S.poison.length);
+  mix(S.defcon); for (const m of S.nukes) { mix(m.id); mix(m.hx * 256); mix(m.hy * 256); } mix(S.poison.length); for (const l of S.loans || []) { mix(l.id); mix(l.owed); mix(l.left); mix(l.next); } for (const o of S.offers || []) mix(o.id);
   for (const e of S.ents) { mix(e.id); mix(e.x * 4096); mix(e.y * 4096); mix(e.hp * 256); if (!e.unit) mix(e.sky * 8 + e.hid); } return h >>> 0;
 }

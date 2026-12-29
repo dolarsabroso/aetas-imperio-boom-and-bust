@@ -45,7 +45,13 @@ only a look so far; the rules know nothing of politics yet.
 
 ## Kinds of game, kinds of land
 
-Seven kinds of game (`src/sim/modes.js`): Conquest, The Long Fire, Great Winter, Truce till the Thaw, Quick March, Guard the King, Full Stores.
+Eight kinds of game (`src/sim/modes.js`): Conquest, The Long Fire, Great Winter, Truce till the Thaw, Quick March, Guard the King, Full Stores, Boom and Bust.
+
+**Boom and Bust** (`src/sim/credit.js`, `src/ui/ledger.js`): any two realms, friends or foes, can agree on a loan of gold with interest and a number of seasons. An offer goes to one realm
+or to the open market, where the first to say yes gets it; the average of the last five deals is the market interest rate. Every season the debtor pays the interest and an equal part of the rest. What is
+missing stays on the bill. **Free trade:** each realm one has an honoured deal with takes a quarter off the market's fee, up to three, for both sides. **Economies** are judged
+every half minute by debts against a year's income, payments against a season's income, and payments missed: Super Economy (sound, and an income a fifth above the average: people bring in 10 % more),
+Healthy, Leveraged, Debt Crisis, Fiscal Bomb (10 % less). A debt ends when either realm falls. The other kinds of game know nothing of this.
 24 kinds of land (`src/sim/map.js`): open country, woods, passes, rings, coasts, islands, marsh, cliffs, walled towns and one without any Town Center
 to begin with. Each has a climate (temperate, south, desert, steppe, jungle, marsh, north) that decides trees, ground and light. The host also chooses the most people a realm may have and how hard the winter is. A land is made from a seed; the short code in the lobby holds
 kind, size and seed, so the same land can be played again. The map editor (`src/ui/editor.js`, `things.js`) paints water, marsh, woods, rock, sand, cliffs, meadow

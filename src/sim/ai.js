@@ -3,6 +3,7 @@
 import { UNITS, BUILDINGS, TECHS, NODE_RES, versus } from './data.js';
 import { allowed, canPay, costOf, canPlace, nearestNode, gap, foes, ownUnit, soldier, proof } from './sim.js';
 import { reign, safe } from './state.js';
+import { bank } from './credit.js';
 import { K } from './map.js';
 
 const LEVEL = { easy: { every: 4, folk: 24, army: 10, grow: 5, patience: 1.7 }, normal: { every: 2, folk: 42, army: 16, grow: 7, patience: 1 }, hard: { every: 1, folk: 58, army: 20, grow: 10, patience: 0.75 } };
@@ -10,7 +11,7 @@ const SPLIT = { 1: [0.62, 0.38, 0, 0], 2: [0.46, 0.27, 0.05, 0.22], 3: [0.38, 0.
 const KIND = [K.BERRY, K.TREE, K.STONE, K.SILVER], DROP = ['granary', 'sawpit', 'delving', 'delving'];
 
 export function think(S, P, give) {
-  const L = LEVEL[P.ai] || LEVEL.normal, M = (P.mind ||= { beat: 0, wave: 0, target: L.army, taste: S.rng.int(3) }); if (M.beat++ % L.every) return;
+  const L = LEVEL[P.ai] || LEVEL.normal, M = (P.mind ||= { beat: 0, wave: 0, target: L.army, taste: S.rng.int(3) }); if (M.beat++ % L.every) return; bank(S, P, give);
   const mine = S.ents.filter((e) => e.p === P.id && e.hp > 0), folk = mine.filter((e) => e.cls === 'folk' && !e.in), army = mine.filter((e) => soldier(e) && !e.sea && !e.in && e !== S.byId.get(M.scout)), fleet = mine.filter((e) => e.sea && soldier(e)), towns = mine.filter((e) => !e.unit), has = (t) => towns.filter((b) => b.type === t && b.done), any = (t) => towns.filter((b) => b.type === t), hall = has('hall')[0], home = hall || towns[0] || folk[0]; if (!home) return;
   // Without a home the first thing is a Town Center, where the goods are and nobody else has settled.
   if (S.wander && !any('hall').length && folk.length) { if (canPay(P, costOf(S, P.id, 'hall'))) { const spot = S.starts.filter((s) => !S.ents.some((e) => e.type === 'hall' && e.p !== P.id && Math.abs(e.x - s.x) + Math.abs(e.y - s.y) < 14)).sort((a, b) => (a.x - folk[0].x) ** 2 + (a.y - folk[0].y) ** 2 - (b.x - folk[0].x) ** 2 - (b.y - folk[0].y) ** 2)[0] || folk[0], at = site(S, P.id, 'hall', spot.x, spot.y); if (at && give({ k: 'build', ids: folk.map((u) => u.id), type: 'hall', x: at[0], y: at[1] })) return; } }
@@ -34,7 +35,7 @@ export function think(S, P, give) {
   const rich = P.res[0] > 1800 && P.res[1] > 1200, saving = !rich && hall && P.charter < S.last && !P.advancing && proof(S, P.id) > 1 && folk.length >= CROWD[P.charter] * (L.folk < 30 ? 0.6 : 1);
   if (folk.length > 6 && !any('granary').length) { const i = nearestNode(S, home.x, home.y, K.BERRY, 15); if (i >= 0) raise('granary', i % S.N, i / S.N | 0); else raise('granary'); }
   if (folk.length > 9) raise('yard'); if (P.charter > 4) { raise('plant'); if (P.charter > 5) raise('airfield'); if (P.charter > 6) raise('lab'); }
-  if (P.charter > 1) { raise(M.taste === 1 ? 'stable' : 'butts'); raise('forge'); if (folk.length > 24) raise(M.taste === 1 ? 'butts' : 'stable'); if (P.res[1] > 200) raise('granary'); if (P.res[1] > 400) raise('market'); if (rich) { raise('yard', home.x, home.y, 4); raise('butts', home.x, home.y, 2); raise('stable', home.x, home.y, 2); if (P.charter > 2) raise('workyard', home.x, home.y, 2); } if (P.res[2] > 200) raise('tower', home.x + (S.N / 2 > home.x ? 6 : -6), home.y + (S.N / 2 > home.y ? 6 : -6), P.charter); }
+  if (P.charter > 1) { raise(M.taste === 1 ? 'stable' : 'butts'); raise('forge'); if (folk.length > 24) raise(M.taste === 1 ? 'butts' : 'stable'); if (P.res[1] > 200) raise('granary'); if (P.res[1] > (S.rule.credit ? 200 : 400)) raise('market'); if (rich) { raise('yard', home.x, home.y, 4); raise('butts', home.x, home.y, 2); raise('stable', home.x, home.y, 2); if (P.charter > 2) raise('workyard', home.x, home.y, 2); } if (P.res[2] > 200) raise('tower', home.x + (S.N / 2 > home.x ? 6 : -6), home.y + (S.N / 2 > home.y ? 6 : -6), P.charter); }
   if (P.charter > 2) { raise('keep', home.x + (S.N / 2 > home.x ? 7 : -7), home.y); raise('workyard'); if (P.res[1] > 500) raise('yard', home.x, home.y, 2); if (P.res[1] > 260) { raise('abbey'); if (folk.length > 24) raise('college'); } }
   // When a long war will not end, a Wonder ends it: whoever does not want that has to come and break it.
   const late = P.charter > 3 && S.tick > (P.charter >= S.last ? 45600 : 80000) && P.ai !== 'easy' && allowed(S, P.id, 'beacon') && !has('beacon').length; if (late) { raise('beacon'); const w = pending.find((b) => b.type === 'beacon'); if (w) { const crew = folk.filter((f) => f.order.b === w.id).length, more = folk.filter((f) => f.order.k === 'gather' || f.order.k === 'farm').slice(0, 8 - crew); if (crew < 8 && more.length) give({ k: 'go', ids: more.map((f) => f.id), id: w.id }); } }

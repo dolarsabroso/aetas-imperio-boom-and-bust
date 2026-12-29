@@ -9,6 +9,7 @@ export const MODES = {
   quickmarch: { name: 'Quick March', note: 'Full stores, the second age from the start, short years, and all work goes half again as fast. For a quick match.', seasons: [60, 60, 60, 60], start: [700, 650, 350, 350], charter: 2, folk: 8, brisk: 1.6 },
   crownguard: { name: 'Guard the King', note: 'Every realm has one King. Whoever loses theirs has lost the match. Hide them well.', seasons: [90, 90, 90, 90], crown: true, folk: 6 },
   fullstores: { name: 'Full Stores', note: 'The stores are full to the roof. Build an army at once and settle it by force.', seasons: [90, 90, 90, 90], start: [9000, 9000, 4000, 7000], charter: 2, folk: 8 },
+  credit: { name: 'Boom and Bust', note: 'Lend and borrow gold at interest, even with rivals. Partners trade at lower fees, a Super Economy booms, and too much debt is a Fiscal Bomb. Best with three or more.', seasons: [90, 90, 90, 90], credit: true },
 };
 export const calendar = (mode) => { const s = (MODES[mode] || MODES.conquest).seasons.map((v) => v * TPS); return { len: s, from: [0, s[0], s[0] + s[1], s[0] + s[1] + s[2]], year: s[0] + s[1] + s[2] + s[3] }; };
 /** Where in the year a step lies: 0 = first day of spring, 3.5 = midwinter. */

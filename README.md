@@ -5,7 +5,7 @@ friends on one Wi-Fi: PCs, Macs, iPads, tablets and phones in the same match. No
 
 ![A medieval town with a castle, market and windmill](docs/pictures/medieval-town.jpg)
 
-- **Eight ages**, twelve realms, up to eight sides, seven kinds of game and 24 kinds of land.
+- **Eight ages**, twelve realms, up to eight sides, eight kinds of game and 24 kinds of land.
 - **Governments from the Industrial Age on.** Three to choose from, and changing your mind takes a revolution. In the Space Age the buildings of the free market
   take off and land elsewhere, those of the social democrats mend themselves, and those of the communists go below ground behind blast doors.
 - **Missiles, late and dear.** A launch sounds the sirens on every side and forces the blast doors open. What it hits stays poisoned.
